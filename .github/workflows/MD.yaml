@@ -101,6 +101,19 @@ jobs:
           kustomizationPath: 'kustomize/overlays/${{ steps.environment.outputs.result }}/${{ env.ORG}}'
         id: bake
 
+      - name: Set the built image on the FLAIS Application
+        id: prepare-manifest
+        env:
+          BAKED_MANIFEST: ${{ steps.bake.outputs.manifestsBundle }}
+          BUILT_IMAGE: ${{ steps.meta.outputs.tags }}
+        run: |
+          : "${BUILT_IMAGE:?The build did not produce an image tag}"
+          mkdir -p "$GITHUB_WORKSPACE/.baked"
+          manifest="$GITHUB_WORKSPACE/.baked/manifest.yaml"
+          image_patch=$(jq -cn --arg image "$BUILT_IMAGE" '[{op: "replace", path: "/spec/image", value: $image}]')
+          kubectl patch --local --type=json -f "$BAKED_MANIFEST" -p "$image_patch" -o yaml > "$manifest"
+          echo "path=$manifest" >> "$GITHUB_OUTPUT"
+
       - uses: azure/login@v3.1.0
         with:
           creds: "${{ secrets[format('AKS_{0}_FINT_GITHUB', steps.environment.outputs.result)] }}"
@@ -120,8 +133,6 @@ jobs:
       - name: Deploy to ${{ env.CLUSTER_NAME }}
         uses: azure/k8s-deploy@v7.0.1
         with:
-          manifests: ${{ steps.bake.outputs.manifestsBundle }}
-          images: |
-            ${{ steps.meta.outputs.tags }}
+          manifests: ${{ steps.prepare-manifest.outputs.path }}
           namespace: ${{ env.ORG }}
           action: deploy
