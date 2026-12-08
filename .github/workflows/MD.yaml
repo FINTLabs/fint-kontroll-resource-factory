@@ -37,7 +37,7 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/github-script@v9
+      - uses: actions/github-script@v9.0.0
         name: Get resource group name
         id: rg
         with:
@@ -46,7 +46,7 @@ jobs:
             return `rg-${a[0]}-${a[1]}`
           result-encoding: string
 
-      - uses: actions/github-script@v9
+      - uses: actions/github-script@v9.0.0
         name: Get environment
         id: environment
         with:
@@ -54,7 +54,7 @@ jobs:
             const a = '${{ inputs.cluster }}'.split('-')
             return `${a[1]}`
           result-encoding: string
-      - uses: actions/github-script@v9
+      - uses: actions/github-script@v9.0.0
         name: Get auth
         id: auth
         with:
@@ -87,7 +87,7 @@ jobs:
             type=sha,enable=true,priority=100,prefix=sha-,suffix=,format=short
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           push: true
@@ -95,13 +95,13 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Bake manifests with Kustomize
-        uses: azure/k8s-bake@v4
+        uses: azure/k8s-bake@v4.1.1
         with:
           renderEngine: 'kustomize'
           kustomizationPath: 'kustomize/overlays/${{ steps.environment.outputs.result }}/${{ env.ORG}}'
         id: bake
 
-      - uses: azure/login@v3
+      - uses: azure/login@v3.1.0
         with:
           creds: "${{ secrets[format('AKS_{0}_FINT_GITHUB', steps.environment.outputs.result)] }}"
 
@@ -110,7 +110,7 @@ jobs:
           kubelogin-version: 'v0.0.32'
 
       - name: Set the target cluster
-        uses: azure/aks-set-context@v5
+        uses: azure/aks-set-context@v5.0.1
         with:
           cluster-name: ${{ env.CLUSTER_NAME }}
           resource-group: ${{ steps.rg.outputs.result }}
