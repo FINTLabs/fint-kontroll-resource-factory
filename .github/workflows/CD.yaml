@@ -91,18 +91,21 @@ jobs:
           renderEngine: 'kustomize'
           kustomizationPath: 'kustomize/overlays/${{ steps.environment.outputs.result }}/${{ matrix.org }}'
 
-      - name: Set the built image on the FLAIS Application
-        id: prepare-manifest
+      - name: Substitute image into baked YAML
+        id: substitute
+        uses: Azure/k8s-artifact-substitute@v2.0.0
+        with:
+          manifests: ${{ steps.bake.outputs.manifestsBundle }}
+          images: ${{ needs.build-and-push.outputs.tags }}
+
+      - name: Copy substituted manifest into workspace
+        id: bake-in-workspace
         env:
-          BAKED_MANIFEST: ${{ steps.bake.outputs.manifestsBundle }}
-          BUILT_IMAGE: ${{ needs.build-and-push.outputs.tags }}
+          SUBSTITUTED_MANIFEST: ${{ steps.substitute.outputs.manifests }}
         run: |
-          : "${BUILT_IMAGE:?The build did not produce an image tag}"
           mkdir -p "$GITHUB_WORKSPACE/.baked"
-          manifest="$GITHUB_WORKSPACE/.baked/manifest.yaml"
-          image_patch=$(jq -cn --arg image "$BUILT_IMAGE" '[{op: "replace", path: "/spec/image", value: $image}]')
-          kubectl patch --local --type=json -f "$BAKED_MANIFEST" -p "$image_patch" -o yaml > "$manifest"
-          echo "path=$manifest" >> "$GITHUB_OUTPUT"
+          cp "$SUBSTITUTED_MANIFEST" "$GITHUB_WORKSPACE/.baked/manifest.yaml"
+          echo "manifest=$GITHUB_WORKSPACE/.baked/manifest.yaml" >> "$GITHUB_OUTPUT"
 
       - uses: azure/login@v3.1.0
         with:
@@ -124,5 +127,6 @@ jobs:
         uses: azure/k8s-deploy@v7.0.1
         with:
           action: deploy
-          manifests: ${{ steps.prepare-manifest.outputs.path }}
+          manifests: ${{ steps.bake-in-workspace.outputs.manifest }}
           namespace: ${{ matrix.org }}
+          pull-images: false
